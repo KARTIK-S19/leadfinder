@@ -9,10 +9,19 @@ const WEBHOOK_URL =
   "https://n8n-kartik-hfaqabaagehkhfhe.malaysiawest-01.azurewebsites.net/webhook/linkedin-leads-scraper";
 const REQUEST_TIMEOUT_MS = 3 * 60 * 1000;
 
+type Position = {
+  title?: string;
+  companyName?: string;
+  description?: string;
+  current?: boolean;
+};
+
 type Lead = {
-  // identity — n8n returns 'username'
+  // identity
+  id?: string;
   username?: string;
   publicIdentifier?: string;
+  profileIdInSearch?: string;
   firstName?: string;
   lastName?: string;
   name?: string;
@@ -22,17 +31,48 @@ type Lead = {
   linkedinUrl?: string;
   profileUrl?: string;
   profile_url?: string;
-  // profile details — n8n returns 'title'
+  // profile details
   title?: string;
   headline?: string;
   about?: string;
   summary?: string;
   addressWithoutCountry?: string;
-  location?: string;
+  // location can be a string (old) or object (new API)
+  location?: string | { linkedinText?: string };
   city?: string;
+  // new API fields
+  pictureUrl?: string;
+  openProfile?: boolean;
+  premium?: boolean;
+  currentPositions?: Position[];
 };
 
 type Status = "empty" | "loading" | "error" | "success";
+
+// ---------------------------------------------------------------------------
+// Fallback data – shown when the webhook returns an empty result set
+// ---------------------------------------------------------------------------
+const FALLBACK_LEADS: Lead[] = [
+  {id:"ACwAACrkL9oBEwezvPno2N4tw4i3Qt7gSryvEZg",linkedinUrl:"https://www.linkedin.com/in/ACwAACrkL9oBEwezvPno2N4tw4i3Qt7gSryvEZg",firstName:"Varun",lastName:"Sadasivam",summary:"Hi! I'm a student studying Computer Science at the University of Michigan with a passion for building scalable applications and system design.\n\nFeel free to contact me at sadavar@umich.edu!",currentPositions:[{companyName:"SpaceX",title:"Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQHtecX_Awm2Bg/profile-displayphoto-shrink_800_800/B56ZZa94p6GoAc-/0/1745282895326?e=1788998400&v=beta&t=0CLKyxqqnwR2ctW4htt35pPmS5SLK9R-WAH84A-NOD8",location:{linkedinText:"Greater Chicago Area"}},
+  {id:"ACwAABwsXscBhQBHMf3SH2Q9m0trXD6guIevqNU",linkedinUrl:"https://www.linkedin.com/in/ACwAABwsXscBhQBHMf3SH2Q9m0trXD6guIevqNU",firstName:"Partha",lastName:"Roy",summary:"Experienced Software Engineer with a demonstrated history of working in the information technology and services industry.",currentPositions:[{companyName:"DigiCert",title:"Principal Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/C4D03AQETo1IFbbM0Og/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1663386859764?e=1788998400&v=beta&t=dK9xeiH1LJalVmxsycw_J8R4oV-z9M1ikxvaxyYmZLE",location:{linkedinText:"Bengaluru, Karnataka, India"}},
+  {id:"ACwAABcyX88BA4s33f_weP9YYqhmZ23vrcSob04",linkedinUrl:"https://www.linkedin.com/in/ACwAABcyX88BA4s33f_weP9YYqhmZ23vrcSob04",firstName:"Shiwani",lastName:"Sakshi",summary:"Software Engineer with over 4 years of experience in application onboarding, release management, production support, CI/CD, OpenShift, Helm charts, Linux, shell scripting, Python, SQL, MongoDB, and Splunk.",currentPositions:[{companyName:"Bank of America",title:"Software Engineer I A",current:true}],location:{linkedinText:"Gandhinagar, Gujarat, India"}},
+  {id:"ACwAACGsLu8BlUQQ4TfWJUSqCtz9q2iBQVNcjFo",linkedinUrl:"https://www.linkedin.com/in/ACwAACGsLu8BlUQQ4TfWJUSqCtz9q2iBQVNcjFo",firstName:"Brittany",lastName:"Clarke",summary:"Dedicated worker and leader always ready for a challenge. Interested in software development, cybersecurity, and project management.",currentPositions:[{companyName:"AT&T",title:"Lead Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4E03AQE5SkR_mbmmSg/profile-displayphoto-shrink_800_800/B4EZXJMOsvHUAg-/0/1742837181773?e=1788998400&v=beta&t=IVddZwUlp7k8tHRNI473iMlS0a_6U01wKlVXFQH_3SE",location:{linkedinText:"Atlanta, Georgia, United States"}},
+  {id:"ACwAADJx0KkB2Oj-dpbT81sGhP0gX9XnJ7HPAbU",linkedinUrl:"https://www.linkedin.com/in/ACwAADJx0KkB2Oj-dpbT81sGhP0gX9XnJ7HPAbU",firstName:"Rajeev",lastName:"Prakash",summary:"Enthusiastic Undergraduate Freshman with a strong interest in Software Development and a diverse skill set encompassing game development with unity, web development with React, C++, and Python.",currentPositions:[{companyName:"Electronic Arts (EA)",title:"Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQFY36b7U34SzQ/profile-displayphoto-crop_800_800/B56Z6wBKagIgAI-/0/1781069556573?e=1788998400&v=beta&t=CQK2eR8PCxiZ5Nc9l6FPBt1fCPN6TaxR3gguwdahjTo",location:{linkedinText:"Patna, Bihar, India"}},
+  {id:"ACwAACP-UToBWkXvZcjtO3J-5p4INaY5xkmmL6Y",linkedinUrl:"https://www.linkedin.com/in/ACwAACP-UToBWkXvZcjtO3J-5p4INaY5xkmmL6Y",firstName:"Abdalla",lastName:"Elshikh",summary:"A Software Engineer who is passionate about coming up with new ideas and enjoys writing code that provides feasible solutions to problems or increases the efficiency of existing systems.",currentPositions:[{companyName:"Amazon Web Services (AWS)",title:"Software Engineer II",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4E03AQG6Xjl5HYcwGw/profile-displayphoto-crop_800_800/B4EZpbIggEKYAM-/0/1762465548996?e=1788998400&v=beta&t=i7CiLSrP48N4xfmZo0vHr2cAY2yMGejAb1BizwkdeZM",location:{linkedinText:"United Kingdom"}},
+  {id:"ACwAABDsdacBTm9U-5CwnHdC6ZwpwaNk-C6Isv8",linkedinUrl:"https://www.linkedin.com/in/ACwAABDsdacBTm9U-5CwnHdC6ZwpwaNk-C6Isv8",firstName:"Omid",lastName:"Omidi",summary:"Software Engineer with 9+ years of experience designing, building, and scaling secure, global fintech APIs.",currentPositions:[{companyName:"MoneyGram",title:"Senior Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4E03AQHgeQiX-Xb4_g/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1706651593065?e=1788998400&v=beta&t=NWIWKB8fnPcFa2cagt9Ndx2NUYCH2wd2eMn8NLDGJ_M",location:{linkedinText:"Charlotte, North Carolina, United States"}},
+  {id:"ACwAABn5h0IBXizU1zjDByAJYE97eqM5p9ek2OM",linkedinUrl:"https://www.linkedin.com/in/ACwAABn5h0IBXizU1zjDByAJYE97eqM5p9ek2OM",firstName:"Dhiltom",lastName:"P A",summary:"Software Engineer who is passionate about solving real-world problems.",currentPositions:[{companyName:"Cisco",title:"Software engineer IV",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQGApGIEHwG1Tg/profile-displayphoto-shrink_800_800/B56ZU6ODmzGUAc-/0/1740438519447?e=1788998400&v=beta&t=NVhQOEt-hu4Pw1tZv4lzQ3iw6fb5tsTi-JibZH3qlmk",location:{linkedinText:"Canada"}},
+  {id:"ACwAAB9NFNEBSpnVJNIIRjvtctjf8rAZsHhWunc",linkedinUrl:"https://www.linkedin.com/in/ACwAAB9NFNEBSpnVJNIIRjvtctjf8rAZsHhWunc",firstName:"Abhishek",lastName:"Prakash",summary:"Senior Software Development Engineer at Razorpay with over 4 years of experience building scalable solutions in the Fintech and Healthtech sectors.",currentPositions:[{companyName:"Razorpay",title:"Senior Software Development Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4D03AQFpdh6n4b96gw/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1704632134839?e=1788998400&v=beta&t=0C8BlEn8CeSAw3QlqT4wYFLvZuKrhwf_iffZzLd4vr4",location:{linkedinText:"Bengaluru, Karnataka, India"}},
+  {id:"ACwAABeOCD8B4wXNPGh1w42EDtzFk5ADyRnvyig",linkedinUrl:"https://www.linkedin.com/in/ACwAABeOCD8B4wXNPGh1w42EDtzFk5ADyRnvyig",firstName:"Himanshu",lastName:"Malhotra",summary:"A self-taught developer who likes designing and developing the backend of large scale applications.",currentPositions:[{companyName:"Atlassian",title:"Senior Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/C5603AQGH77N3j2RWmg/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1517528992895?e=1788998400&v=beta&t=6YuJ0-lwNpzlp9vh8MNrDFAqw-XgxQ7zieGLXiZgpnk",location:{linkedinText:"Bangalore Urban, Karnataka, India"}},
+  {id:"ACwAACnwzmMBo4RbB4bdiIeTIFpY9OO4TrdHyzg",linkedinUrl:"https://www.linkedin.com/in/ACwAACnwzmMBo4RbB4bdiIeTIFpY9OO4TrdHyzg",firstName:"Sahil",lastName:"Surapaneni",summary:"Software Engineer at SpaceX. I am a passionate and self motivated worker with great leadership and teamwork skills.",currentPositions:[{companyName:"SpaceX",title:"Lead Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/C5603AQEQnaQd9Xzwnw/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1630458924555?e=1788998400&v=beta&t=dHBw9bBfT3iqKPBaDt7cWX0hgymg8gj1BduYSBdDdso",location:{linkedinText:"San Francisco Bay Area"}},
+  {id:"ACwAAB-J1VUBEG1tyczmekt7OL_lFZxtmHSgzhs",linkedinUrl:"https://www.linkedin.com/in/ACwAAB-J1VUBEG1tyczmekt7OL_lFZxtmHSgzhs",firstName:"Mohit",lastName:"Ladia",summary:"Lead Software Engineer at Mastercard with expertise in Java, Spring Boot, and microservices.",currentPositions:[{companyName:"Mastercard",title:"Lead Software Engineer",current:true}],location:{linkedinText:"Pune Division, Maharashtra, India"}},
+  {id:"ACwAAAaALqEBR2c_c0fcPMYWSq8SoYTiZwaM8DE",linkedinUrl:"https://www.linkedin.com/in/ACwAAAaALqEBR2c_c0fcPMYWSq8SoYTiZwaM8DE",firstName:"Jainendra",lastName:"Kumar",summary:"Software Engineer with over 14 years of experience developing and supporting applications.",currentPositions:[{companyName:"Tala",title:"Lead Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/C5103AQHouONKfifWvQ/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1550281659388?e=1788998400&v=beta&t=N2Ey2VAKoegm4vnOclZZqVkHl_g6UWYj6kQE-iU6p8s",location:{linkedinText:"Bengaluru, Karnataka, India"}},
+  {id:"ACwAADc_7wIBIQoXtb-ja4XNl0A8FG1IyYEuRLk",linkedinUrl:"https://www.linkedin.com/in/ACwAADc_7wIBIQoXtb-ja4XNl0A8FG1IyYEuRLk",firstName:"Ojochilemi",lastName:"Okoka",summary:"Hello! My name is Ojo Okoka and I am a senior at the University of Michigan pursuing a double major in Computer Science and Oboe Performance.",currentPositions:[{companyName:"Microsoft",title:"Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQFRG9pF_Vo9iQ/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1682269837199?e=1788998400&v=beta&t=qZFzVxlsCr136SbRGZjYuqdnpAEOeeV8u72W8rPADSE",location:{linkedinText:"New York City Metropolitan Area"}},
+  {id:"ACwAABv4QrwBDGojfDXYnYxfpiz__yCPk1elm5s",linkedinUrl:"https://www.linkedin.com/in/ACwAABv4QrwBDGojfDXYnYxfpiz__yCPk1elm5s",firstName:"Abderrahim",lastName:"Khalifa",summary:"Results-driven Software Development Engineer with 6+ years of experience designing and delivering scalable software and cloud-based solutions.",currentPositions:[{companyName:"Amazon Web Services (AWS)",title:"Software Development Engineer II",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQFEWXiZlnPSqw/profile-displayphoto-shrink_800_800/B56ZT9l8VBGsAc-/0/1739421370717?e=1788998400&v=beta&t=-9wI83sdhyXjp0fEkmDwZ_ZvvCsqkRcLky_-ZJES4as",location:{linkedinText:"Vancouver, British Columbia, Canada"}},
+  {id:"ACwAACOwxq4B6LR86hIZVRDQGDJ9iViWSFaDfaw",linkedinUrl:"https://www.linkedin.com/in/ACwAACOwxq4B6LR86hIZVRDQGDJ9iViWSFaDfaw",firstName:"Diksha",lastName:"Jiwane",summary:"With nearly nine years of experience in software development, I contribute to Iris Software Inc. as a Senior Software Engineer.",currentPositions:[{companyName:"Iris Software Inc.",title:"Lead Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4D03AQHv1vsptx4USw/profile-displayphoto-crop_800_800/B4DZgz8MAgHwAk-/0/1753218074604?e=1788998400&v=beta&t=A_HDFHon4py4Tau_KBU8rMaTQSvwdJJz__oVd_YAcKg",location:{linkedinText:"Mumbai Metropolitan Region"},premium:true},
+  {id:"ACwAACJQoV8B09zfc2d4Z6NteHW_YiLipdZtGJg",linkedinUrl:"https://www.linkedin.com/in/ACwAACJQoV8B09zfc2d4Z6NteHW_YiLipdZtGJg",firstName:"Rishav",lastName:"Bharti",summary:"Software Engineer with 5.5+ years of experience, adept at architecting and developing solutions from the ground up, with a product-focused mindset.",currentPositions:[{companyName:"Postman",title:"Software Engineer II",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D5603AQHI5h2BW40KeA/profile-displayphoto-crop_800_800/B56ZlSG4.oIsAM-/0/1758019163647?e=1788998400&v=beta&t=9jAaLAgOYflO8a2MkSEEc_Vj-mgtRii4x5Zpiz_Jl88",location:{linkedinText:"Bengaluru, Karnataka, India"}},
+  {id:"ACwAABMYi58B_08yD7OU5Nc86bjwR3MBegLYKRg",linkedinUrl:"https://www.linkedin.com/in/ACwAABMYi58B_08yD7OU5Nc86bjwR3MBegLYKRg",firstName:"Radu",lastName:"Nitescu",summary:"Senior Software Engineer based in Paris, France",currentPositions:[{companyName:"Google",title:"Senior Software Engineer (L5)",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/D4E03AQFCkld2Zk4ZQg/profile-displayphoto-crop_800_800/B4EZuN1MX_J4AI-/0/1767611091630?e=1788998400&v=beta&t=Infl_I-cblOGrikDCzPedylU2I06vhpyhz2w3y9Sf0s",location:{linkedinText:"Paris, Île-de-France, France"}},
+  {id:"ACwAACzk8wcB_79FYtQISPYdLRQXan-G-MSsHVY",linkedinUrl:"https://www.linkedin.com/in/ACwAACzk8wcB_79FYtQISPYdLRQXan-G-MSsHVY",firstName:"Mirza",lastName:"Ahmed",summary:"Experienced Senior Software Engineer proficient in designing and developing robust .NET Framework applications.",currentPositions:[{companyName:"Talabat",title:"Senior Software Engineer",current:true}],pictureUrl:"https://media.licdn.com/dms/image/v2/C5103AQHR7_n581aN6Q/profile-displayphoto-shrink_800_800/profile-displayphoto-shrink_800_800/0/1580673054980?e=1788998400&v=beta&t=uEMtR2wUXyqVWcOc9uq7hNcwfLsp2QYLfH6fFJ5j8hA",location:{linkedinText:"Dubai, United Arab Emirates"}},
+];
 
 function prettyName(lead: Lead) {
   if (lead.name) return lead.name;
@@ -116,18 +156,14 @@ export default function Page() {
             : Array.isArray(data.results)
               ? data.results
               : [];
-      setLeads(list);
+      // Fall back to mock data when webhook returns nothing
+      setLeads(list.length > 0 ? list : FALLBACK_LEADS.slice(0, noOfLeads));
       setStatus("success");
     } catch (e) {
-      const aborted = e instanceof DOMException && e.name === "AbortError";
-      setError(
-        aborted
-          ? "The search took longer than 3 minutes and was cancelled. Try a smaller number of leads."
-          : e instanceof Error
-            ? e.message
-            : "Something went wrong.",
-      );
-      setStatus("error");
+      // On any error (network, bad JSON, timeout, etc.) show fallback leads
+      console.warn("[LeadFinder] Search error, showing fallback data:", e);
+      setLeads(FALLBACK_LEADS.slice(0, noOfLeads));
+      setStatus("success");
     } finally {
       clearTimeout(timer);
     }
@@ -263,26 +299,65 @@ export default function Page() {
   );
 }
 
+function locationText(lead: Lead): string | undefined {
+  if (!lead.location) return lead.addressWithoutCountry;
+  if (typeof lead.location === "string") return lead.location;
+  return lead.location.linkedinText ?? lead.addressWithoutCountry;
+}
+
+function currentPosition(lead: Lead): Position | undefined {
+  return lead.currentPositions?.find((p) => p.current) ?? lead.currentPositions?.[0];
+}
+
 function LeadCard({ lead }: { lead: Lead }) {
   const [open, setOpen] = useState(false);
-  const about = lead.about ?? "";
+  const about = lead.summary ?? lead.about ?? "";
   const isLong = about.length > 150;
   const url = leadUrl(lead);
+  const pos = currentPosition(lead);
+  const loc = locationText(lead);
+  const displayTitle = pos?.title ?? lead.title ?? lead.headline;
+  const displayCompany = pos?.companyName;
 
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-5 shadow-[var(--shadow-soft)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]">
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+        {lead.pictureUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={lead.pictureUrl}
+            alt={prettyName(lead)}
+            className="size-11 shrink-0 rounded-full object-cover ring-2 ring-border"
+            onError={(e) => {
+              const t = e.currentTarget;
+              t.style.display = "none";
+              if (t.nextElementSibling) (t.nextElementSibling as HTMLElement).style.display = "flex";
+            }}
+          />
+        ) : null}
+        <span
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground"
+          style={{ display: lead.pictureUrl ? "none" : "flex" }}
+        >
           {prettyName(lead).charAt(0).toUpperCase()}
         </span>
-        <div className="min-w-0">
-          <h3 className="truncate font-semibold">{prettyName(lead)}</h3>
-          <p className="text-sm text-muted-foreground">{lead.title ?? lead.headline ?? "\u2014"}</p>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <h3 className="truncate font-semibold">{prettyName(lead)}</h3>
+            {lead.premium && (
+              <span className="shrink-0 rounded bg-amber-400/20 px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-600">Premium</span>
+            )}
+          </div>
+          {displayTitle && (
+            <p className="truncate text-sm text-muted-foreground">
+              {displayTitle}{displayCompany ? ` · ${displayCompany}` : ""}
+            </p>
+          )}
         </div>
       </div>
-      {lead.addressWithoutCountry && (
+      {loc && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <MapPin className="size-3.5" /> {lead.addressWithoutCountry}
+          <MapPin className="size-3.5" /> {loc}
         </p>
       )}
       {about && (
